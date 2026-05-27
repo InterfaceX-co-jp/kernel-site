@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>kernel — operations as code</title>
+<meta name="description" content="kernel: business operations defined as code. GitHub App, Discord bot, MCP integrations." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230e0d0b'/%3E%3Crect x='10' y='6' width='12' height='20' fill='%23f3a712'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,300..900,0..100,0..1&family=JetBrains+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+:root {
+  --ink: #f3ede1;
+  --paper: #0e0d0b;
+  --paper-2: #15130f;
+  --paper-3: #1d1a14;
+  --rule: #2a261d;
+  --dim: #8e8676;
+  --dimmer: #5a5447;
+  --amber: #f3a712;
+  --amber-soft: #f3a71219;
+  --serif: 'Fraunces', 'Times New Roman', serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--paper); color: var(--ink); }
+body {
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  background-image:
+    radial-gradient(1200px 600px at 80% -20%, #2a1f0833 0%, transparent 60%),
+    radial-gradient(800px 400px at -10% 120%, #1a2a0833 0%, transparent 60%);
+  background-attachment: fixed;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.95  0 0 0 0 0.93  0 0 0 0 0.88  0 0 0 0.04 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  mix-blend-mode: overlay;
+  opacity: 0.5;
+}
+a { color: var(--amber); text-decoration: none; border-bottom: 1px solid #f3a71244; }
+a:hover { border-bottom-color: var(--amber); }
+
+::selection { background: var(--amber); color: var(--paper); }
+
+.wrap { max-width: 1280px; margin: 0 auto; padding: 0 32px; }
+
+/* ── Top bar ─────────────────────────────────────────── */
+.bar {
+  position: sticky; top: 0; z-index: 50;
+  background: rgba(14,13,11,0.85);
+  backdrop-filter: blur(12px) saturate(1.2);
+  border-bottom: 1px solid var(--rule);
+}
+.bar-in {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 32px;
+  max-width: 1280px; margin: 0 auto;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+}
+.bar-brand { font-family: var(--serif); font-weight: 600; font-size: 18px; letter-spacing: -0.02em; }
+.bar-brand .blink { display: inline-block; width: 8px; height: 14px; background: var(--amber); margin-left: 4px; vertical-align: -1px; animation: blink 1.1s steps(2, jump-none) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.bar-nav { display: flex; gap: 24px; color: var(--dim); text-transform: uppercase; }
+.bar-nav a { color: var(--dim); border: 0; }
+.bar-nav a:hover { color: var(--ink); }
+.bar-tag { color: var(--dimmer); font-size: 11px; }
+
+/* ── Hero ────────────────────────────────────────────── */
+.hero {
+  padding: 120px 0 80px;
+  border-bottom: 1px solid var(--rule);
+  position: relative;
+  overflow: hidden;
+}
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 80px;
+  align-items: end;
+}
+.hero h1 {
+  font-family: var(--serif);
+  font-weight: 300;
+  font-size: clamp(64px, 11vw, 168px);
+  line-height: 0.88;
+  letter-spacing: -0.045em;
+  margin: 0 0 28px;
+  font-variation-settings: 'opsz' 144, 'SOFT' 50;
+}
+.hero h1 .italic { font-style: italic; font-weight: 400; color: var(--amber); }
+.hero h1 .small { font-size: 0.32em; vertical-align: 0.6em; color: var(--dim); letter-spacing: 0; font-weight: 400; }
+.hero p.lede {
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 300;
+  line-height: 1.45;
+  color: var(--ink);
+  max-width: 38ch;
+  margin: 0 0 32px;
+  letter-spacing: -0.01em;
+}
+.hero .meta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 24px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.hero .meta dt { color: var(--dimmer); text-transform: uppercase; letter-spacing: 0.08em; }
+.hero .meta dd { margin: 0; color: var(--ink); }
+.hero-side {
+  border-left: 1px solid var(--rule);
+  padding-left: 40px;
+  padding-bottom: 8px;
+}
+.callsign {
+  font-size: 11px;
+  color: var(--dimmer);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  margin-bottom: 18px;
+}
+.hero-side ul { list-style: none; padding: 0; margin: 0; }
+.hero-side li {
+  padding: 14px 0;
+  border-top: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.hero-side li:last-child { border-bottom: 1px solid var(--rule); }
+.hero-side li b { color: var(--ink); font-weight: 500; }
+.hero-side li .num { color: var(--amber); font-feature-settings: 'tnum'; }
+
+.tape {
+  margin-top: 64px;
+  border-top: 1px dashed var(--rule);
+  border-bottom: 1px dashed var(--rule);
+  padding: 10px 0;
+  font-size: 11px;
+  color: var(--dimmer);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  display: flex;
+  gap: 48px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.tape span::before { content: "✦  "; color: var(--amber); }
+
+/* ── Sections ────────────────────────────────────────── */
+section { padding: 96px 0; border-bottom: 1px solid var(--rule); position: relative; }
+.section-head {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 64px;
+  margin-bottom: 48px;
+  align-items: baseline;
+}
+.section-head .tag {
+  font-size: 11px;
+  color: var(--amber);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.section-head h2 {
+  font-family: var(--serif);
+  font-weight: 300;
+  font-size: clamp(40px, 5vw, 72px);
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+.section-head h2 em { font-style: italic; color: var(--amber); font-weight: 400; }
+.section-head .lede {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 300;
+  color: var(--dim);
+  line-height: 1.5;
+  margin-top: 16px;
+  max-width: 60ch;
+}
+
+/* ── Architecture ────────────────────────────────────── */
+.diagram {
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+  padding: 32px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink);
+  white-space: pre;
+  overflow-x: auto;
+  border-radius: 0;
+  position: relative;
+}
+.diagram::before {
+  content: "ascii://kernel/topology.txt";
+  position: absolute;
+  top: -10px; left: 24px;
+  background: var(--paper);
+  padding: 0 10px;
+  font-size: 10px;
+  color: var(--dimmer);
+  letter-spacing: 0.1em;
+}
+.diagram .a { color: var(--amber); }
+.diagram .d { color: var(--dim); }
+
+/* ── Cards ───────────────────────────────────────────── */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 24px;
+}
+.card {
+  background: var(--paper-2);
+  border: 1px solid var(--rule);
+  padding: 28px;
+  position: relative;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+.card:hover { border-color: var(--amber); transform: translateY(-2px); }
+.card .idx {
+  position: absolute;
+  top: 16px; right: 20px;
+  font-size: 10px;
+  color: var(--dimmer);
+  letter-spacing: 0.1em;
+}
+.card h3 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 1.15;
+  margin: 0 0 12px;
+  letter-spacing: -0.02em;
+}
+.card h3 em { font-style: italic; color: var(--amber); }
+.card p { color: var(--dim); margin: 0 0 14px; font-size: 13px; line-height: 1.6; }
+.card ul { list-style: none; padding: 0; margin: 14px 0 0; font-size: 12.5px; }
+.card ul li { padding: 6px 0; border-top: 1px dashed var(--rule); color: var(--ink); display: flex; gap: 10px; }
+.card ul li::before { content: "→"; color: var(--amber); flex-shrink: 0; }
+.card ul li:first-child { border-top: 0; }
+
+.span-4 { grid-column: span 4; }
+.span-6 { grid-column: span 6; }
+.span-7 { grid-column: span 7; }
+.span-5 { grid-column: span 5; }
+.span-8 { grid-column: span 8; }
+.span-12 { grid-column: span 12; }
+
+/* ── Command list ────────────────────────────────────── */
+.cmd {
+  border-top: 1px solid var(--rule);
+  padding: 22px 0;
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 48px;
+  align-items: start;
+}
+.cmd:last-child { border-bottom: 1px solid var(--rule); }
+.cmd .sig {
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--amber);
+  font-weight: 500;
+}
+.cmd .sig .opt { color: var(--dim); }
+.cmd .desc { color: var(--ink); font-size: 14px; }
+.cmd .desc .note { display: block; color: var(--dim); font-size: 12px; margin-top: 6px; }
+
+/* ── Install steps ───────────────────────────────────── */
+.steps { counter-reset: step; display: grid; gap: 0; }
+.step {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 32px;
+  padding: 28px 0;
+  border-top: 1px solid var(--rule);
+  align-items: start;
+}
+.step:last-child { border-bottom: 1px solid var(--rule); }
+.step::before {
+  content: counter(step, decimal-leading-zero);
+  font-family: var(--serif);
+  font-size: 48px;
+  font-weight: 300;
+  color: var(--amber);
+  line-height: 1;
+  font-style: italic;
+}
+.step h4 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 22px;
+  margin: 0 0 8px;
+  letter-spacing: -0.01em;
+}
+.step p { margin: 0; color: var(--dim); font-size: 13.5px; }
+.step .codeline {
+  margin-top: 14px;
+  background: var(--paper-3);
+  border-left: 2px solid var(--amber);
+  padding: 10px 14px;
+  font-size: 12.5px;
+  color: var(--ink);
+  font-family: var(--mono);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+/* ── Skill grid ──────────────────────────────────────── */
+.skill-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+}
+.skill {
+  background: var(--paper-2);
+  padding: 22px;
+  min-height: 140px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: background 0.2s ease;
+  position: relative;
+}
+.skill:hover { background: var(--paper-3); }
+.skill .name {
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.skill .name::before { content: "/"; color: var(--amber); margin-right: 1px; }
+.skill .desc { color: var(--dim); font-size: 11.5px; line-height: 1.5; }
+.skill .cat {
+  position: absolute; top: 14px; right: 16px;
+  font-size: 9px;
+  color: var(--dimmer);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* ── Security ────────────────────────────────────────── */
+.sec {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+}
+.sec-cell {
+  background: var(--paper-2);
+  padding: 36px;
+}
+.sec-cell h4 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+  margin: 0 0 12px;
+}
+.sec-cell h4 .marker {
+  display: inline-block;
+  width: 10px; height: 10px;
+  background: var(--amber);
+  margin-right: 10px;
+  vertical-align: 2px;
+}
+.sec-cell p { color: var(--dim); font-size: 13px; margin: 0 0 8px; line-height: 1.6; }
+.sec-cell .kicker { font-size: 10px; color: var(--dimmer); letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 16px; }
+
+/* ── Footer ──────────────────────────────────────────── */
+footer { padding: 80px 0 60px; }
+.foot {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 64px;
+  align-items: end;
+}
+footer h5 { font-family: var(--serif); font-weight: 300; font-size: 56px; letter-spacing: -0.03em; margin: 0 0 12px; line-height: 0.9; }
+footer h5 em { color: var(--amber); font-style: italic; }
+footer .colophon { font-size: 11px; color: var(--dimmer); letter-spacing: 0.1em; text-transform: uppercase; }
+footer .legend { font-size: 12px; color: var(--dim); }
+
+/* ── Responsive ──────────────────────────────────────── */
+@media (max-width: 900px) {
+  .wrap { padding: 0 20px; }
+  .bar-in { padding: 12px 20px; }
+  .bar-nav { display: none; }
+  .hero { padding: 72px 0 56px; }
+  .hero-grid { grid-template-columns: 1fr; gap: 40px; }
+  .hero-side { border-left: 0; padding-left: 0; border-top: 1px solid var(--rule); padding-top: 32px; }
+  .section-head { grid-template-columns: 1fr; gap: 16px; }
+  .span-4, .span-5, .span-6, .span-7, .span-8 { grid-column: span 12; }
+  .skill-grid { grid-template-columns: repeat(2, 1fr); }
+  .sec { grid-template-columns: 1fr; }
+  .cmd { grid-template-columns: 1fr; gap: 8px; }
+  .step { grid-template-columns: 1fr; gap: 8px; }
+  .foot { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="bar-in">
+    <div class="bar-brand">kernel<span class="blink"></span></div>
+    <nav class="bar-nav">
+      <a href="#what">what</a>
+      <a href="#app">github&nbsp;app</a>
+      <a href="#discord">discord</a>
+      <a href="#mcp">mcp</a>
+      <a href="#skills">skills</a>
+      <a href="#security">security</a>
+    </nav>
+    <div class="bar-tag">v0 · operations as code</div>
+  </div>
+</header>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!--  HERO                                                    -->
+<!-- ════════════════════════════════════════════════════════ -->
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <h1>
+        Ops,<br/>
+        <span class="italic">written<br/>down.</span>
+        <span class="small">— v0</span>
+      </h1>
+      <p class="lede">
+        kernel は、繰り返しの業務オペレーションを TypeScript で定義し、GitHub App と Discord bot から駆動するための一元 hub。
+      </p>
+      <dl class="meta">
+        <dt>Runtime</dt>      <dd>Bun · TypeScript strict</dd>
+        <dt>Surface</dt>      <dd>GitHub App · Discord Bot · MCP</dd>
+        <dt>Engine</dt>       <dd>Claude Code (headless)</dd>
+        <dt>Hosting</dt>      <dd>Railway · GitHub Actions</dd>
+      </dl>
+    </div>
+    <aside class="hero-side">
+      <div class="callsign">— what it does</div>
+      <ul>
+        <li><span class="num">01</span><span><b>Sentry の unresolved issue</b> を root-cause で修正する PR を target repo に投げる。</span></li>
+        <li><span class="num">02</span><span><b>Discord から自然言語</b> で他レポ向け Issue / PR を起票・更新する。</span></li>
+        <li><span class="num">03</span><span><b>社内ナレッジを引いて回答</b> する Bot を MCP 越しに繋ぐ。</span></li>
+        <li><span class="num">04</span><span><b>毎日の活動レポート</b> を Discord にまとめて投稿する。</span></li>
+      </ul>
+    </aside>
+  </div>
+
+  <div class="wrap">
+    <div class="tape">
+      <span>github&nbsp;app: kernel-bot</span>
+      <span>events: pr · issues · review&nbsp;comments</span>
+      <span>discord: slash · mention · cron</span>
+      <span>mcp: sentry · esa · backlog · context7</span>
+      <span>engine: claude code · max oauth</span>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!--  WHAT IT IS                                              -->
+<!-- ════════════════════════════════════════════════════════ -->
+<section id="what">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="tag">§01 — what</span>
+      <div>
+        <h2>業務を <em>コード</em> に置き換える hub。</h2>
+        <p class="lede">「人間が毎週繰り返している作業」を TypeScript の workflow として定義し、GitHub Actions・Railway・Discord・GitHub App から呼び出す。Python は使わず、Claude Code (Max OAuth) を実行エンジンに据える。</p>
+      </div>
+    </div>
+
+    <div class="cards">
+      <div class="card span-4">
+        <span class="idx">01</span>
+        <h3><em>centralized</em><br/>execution</h3>
+        <p>実行ロジックを全部 kernel に置き、対象レポは外から checkout して書き換える。各レポに workflow を撒き散らさない。</p>
+      </div>
+      <div class="card span-4">
+        <span class="idx">02</span>
+        <h3><em>typescript</em><br/>only</h3>
+        <p>workflow 実装言語は TS に統一。型で repo / cloud / SaaS の対応関係を表現する。</p>
+      </div>
+      <div class="card span-4">
+        <span class="idx">03</span>
+        <h3><em>claude</em><br/>max-driven</h3>
+        <p>AI を使う step は Claude Code を OAuth で呼び、API 課金を介さず Max 枠で回す。</p>
+      </div>
+      <div class="card span-12">
+        <h3 style="font-size:34px;">topology</h3>
+        <pre class="diagram">
+                            ┌──────────────────────────┐
+                            │      <span class="a">kernel repo</span>           │
+                            │  workflows · knowledge   │
+                            └──────────────────────────┘
+                              │              │
+              <span class="d">checkout / commit</span>           <span class="d">deploy</span>
+                              ▼              ▼
+   ┌─────────────────────┐  ┌────────────────────────┐  ┌──────────────────┐
+   │   <span class="a">target repos</span>      │  │   <span class="a">github actions</span>       │  │   <span class="a">railway</span>          │
+   │   (any org)         │  │   sentry-autofix · …   │  │   gateway+worker │
+   └─────────────────────┘  └────────────────────────┘  └──────────────────┘
+              ▲                          │                     │
+              │                          │                     │
+              │            <span class="d">app token (kernel-bot)</span>          │
+              │                          ▼                     ▼
+              │           ┌───────────────────────────────────────────┐
+              └───────────│   <span class="a">claude code (headless)</span>                  │
+                          │   + MCP (sentry · esa · backlog · …)      │
+                          └───────────────────────────────────────────┘
+                                           ▲
+                                           │
+                              ┌────────────┴────────────┐
+                              │   <span class="a">discord</span>                 │
+                              │   slash · @mention · cron│
+                              └─────────────────────────┘</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!--  GITHUB APP                                              -->
+<!-- ════════════════════════════════════════════════════════ -->
+<section id="app">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="tag">§02 — github app</span>
+      <div>
+        <h2>kernel-bot を <em>あなたの org</em> に入れる。</h2>
+        <p class="lede">kernel-bot は kernel が他レポへ PR / Issue / Review コメントを書き込むための GitHub App。InterfaceX 以外の org にもインストールできる。target repo 側にコードは一切要らない。</p>
+      </div>
+    </div>
+
+    <div class="cards" style="margin-bottom: 56px;">
+      <div class="card span-6">
+        <h3><em>permissions</em></h3>
+        <ul>
+          <li><b>Contents</b> — read / write。target repo を clone して branch を push する。</li>
+          <li><b>Pull requests</b> — read / write。修正 PR を起票する。</li>
+          <li><b>Issues</b> — read / write。Discord から起票した Issue を書き込む。</li>
+          <li><b>Metadata</b> — read。repo 情報の取得。</li>
+        </ul>
+      </div>
+      <div class="card span-6">
+        <h3><em>events</em> (subscribed)</h3>
+        <ul>
+          <li><b>pull_request</b> — PR の open / sync / close を gateway が受信。</li>
+          <li><b>pull_request_review_comment</b> — レビュー指摘を拾って自動修正に流す。</li>
+          <li><b>issues</b> — Issue label トリガで自動開発を起動。</li>
+          <li><b>installation</b> — install / uninstall の追跡。</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3 style="font-family: var(--serif); font-weight: 300; font-size: 36px; margin: 0 0 8px; letter-spacing: -0.02em;"><em>install</em> in 4 steps</h3>
+    <p style="color: var(--dim); margin-bottom: 24px;">target repo オーナーが行う作業。</p>
+
+    <div class="steps">
+      <div class="step">
+        <div>
+          <h4>kernel-bot を install</h4>
+          <p>kernel-bot App の install ページから対象 organization / repository を選ぶ。「All repositories」か「Only select」を選択。kernel-bot は read/write が必要な repo にだけ入れる。</p>
+        </div>
+      </div>
+      <div class="step">
+        <div>
+          <h4>Actions 設定で PR 作成を許可</h4>
+          <p>App が PR を作れるよう、org または target repo の Settings → Actions → General で「Allow GitHub Actions to create and approve pull requests」を ON。</p>
+        </div>
+      </div>
+      <div class="step">
+        <div>
+          <h4>connect する surface を選ぶ</h4>
+          <p>Sentry の autofix を回すなら Sentry token、社内 wiki を引かせるなら esa token、といった具合に MCP 越しに繋ぐ外部サービスを選定。kernel 側 secret に追加する。</p>
+        </div>
+      </div>
+      <div class="step">
+        <div>
+          <h4>動作確認</h4>
+          <p>Discord から <code>/sentry-fix-issue</code> 等のスラッシュコマンドを発行、または kernel リポ側の workflow_dispatch を叩いて end-to-end を疎通。target repo 側に PR が立つ。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!--  DISCORD                                                 -->
+<!-- ════════════════════════════════════════════════════════ -->
+<section id="discord">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="tag">§03 — discord</span>
+      <div>
+        <h2>chat-driven <em>ops console</em>.</h2>
+        <p class="lede">kernel-bot-gateway が Discord に常駐し、スラッシュコマンド・メンション・cron で workflow を起動する。重い実行は worker service へ BullMQ で逃がす。</p>
+      </div>
+    </div>
+
+    <div class="cmd">
+      <div class="sig">/sentry-fix-issue <span class="opt">issue:&lt;short-id&gt;</span></div>
+      <div class="desc">Sentry の指定 issue を root cause まで遡って修正し、target repo に PR を立てる。symptom patch (try/catch で握り潰す等) は不許可。
+        <span class="note">→ kernel-bot-worker が Sentry MCP + repo checkout + Claude Code headless で実行。</span>
+      </div>
+    </div>
+    <div class="cmd">
+      <div class="sig">/issue <span class="opt">repo:owner/repo title:… body:…</span></div>
+      <div class="desc">Discord から他レポに Issue を起票。kernel-bot App token で認証されるので、PAT を共有しなくて済む。
+        <span class="note">→ Issue label をトリガに自動開発フローへ載せ替えできる。</span>
+      </div>
+    </div>
+    <div class="cmd">
+      <div class="sig">@kernel-bot <span class="opt">&lt;自然文で依頼&gt;</span></div>
+      <div class="desc">スレッドで bot に mention すると BullMQ ジョブとして enqueue。worker が Claude Code を headless で起動して結果をスレッドへ書き戻す。
+        <span class="note">→ MCP 経由で社内 wiki やトラッカーを引いた回答が返る。</span>
+      </div>
+    </div>
+    <div class="cmd">
+      <div class="sig">cron · <span class="opt">daily-recap (00:00 JST)</span></div>
+      <div class="desc">過去 24h の commit / PR / review を GraphQL で集計し、Discord channel に Day-End Recap を投稿する。
+        <span class="note">→ kernel リポの schedule workflow から発火。</span>
+      </div>
+    </div>
+    <div class="cmd">
+      <div class="sig">cron · <span class="opt">sentry-autofix (daily)</span></div>
+      <div class="desc">unresolved issue の頻度上位 1 件を pick → repo を逆引き → 自動修正 PR を生成。
+        <span class="note">→ GitHub Actions schedule で発火。</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!--  MCP                                                     -->
+<!-- ════════════════════════════════════════════════════════ -->
+<section id="mcp">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="tag">§04 — mcp</span>
+      <div>
+        <h2>外部 SaaS は <em>MCP 越し</em> に。</h2>
+        <p class="lede">workflow ごとに SDK を抱え込まず、Model Context Protocol の server を起動して Claude Code に渡す。各 integration は kernel/integrations/ 配下に config 生成 shell を持ち、複数 workflow で使い回す。</p>
+      </div>
+    </div>
+
+    <div class="cards">
+      <div class="card span-4">
+        <span class="idx">mcp/01</span>
+        <h3><em>sentry</em></h3>
+        <p>unresolved issue 検索、event / breadcrumbs 取得。autofix の入り口。read scope のみ。</p>
+        <ul>
+          <li>search_issues</li>
+          <li>get_issue (event 含む)</li>
+        </ul>
+      </div>
+      <div class="card span-4">
+        <span class="idx">mcp/02</span>
+        <h3><em>esa</em></h3>
+        <p>社内ナレッジ (記事 / カテゴリ / タグ) の read。Personal Access Token v2 を read scope で発行。</p>
+        <ul>
+          <li>search_posts / get_post</li>
+          <li>get_categories / get_team_tags</li>
+        </ul>
+      </div>
+      <div class="card span-4">
+        <span class="idx">mcp/03</span>
+        <h3><em>backlog</em></h3>
+        <p>issue / wiki / PR / document の read。write 系は allowedTools 側で外して安全側に倒す。</p>
+        <ul>
+          <li>backlog_get_issue(s)</li>
+          <li>backlog_get_wiki / document</li>
+        </ul>
+      </div>
+      <div class="card span-4">
+        <span class="idx">mcp/04</span>
+        <h3><em>context7</em></h3>
+        <p>ライブラリ / フレームワーク / CLI の最新ドキュメントを fetch。training cutoff のズレ対策。</p>
+      </div>
+      <div class="card span-4">
+        <span class="idx">mcp/05</span>
+        <h3><em>railway</em></h3>
+        <p>service / deployment / volume / variable の管理。kernel 自身の deploy 操作にも使う。</p>
+      </div>
+      <div class="card span-4">
+        <span class="idx">mcp/06</span>
+        <h3><em>playwright</em></h3>
+        <p>browser automation。UI 変更の動作確認、回帰スクリーンショット取得。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!--  SKILLS                                                  -->
+<!-- ════════════════════════════════════════════════════════ -->
+<section id="skills">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="tag">§05 — skills / commands</span>
+      <div>
+        <h2>呼び出せる <em>道具棚</em>。</h2>
+        <p class="lede">kernel 上の Claude Code には description trigger で on-demand load される skill が並ぶ。スラッシュ起動できるものと、文脈マッチで自動 load されるものが混在する。</p>
+      </div>
+    </div>
+
+    <h3 style="font-family: var(--serif); font-weight: 300; font-size: 28px; margin: 0 0 16px; letter-spacing: -0.02em;">operations</h3>
+    <div class="skill-grid" style="margin-bottom: 56px;">
+      <div class="skill"><span class="cat">cmd</span><div class="name">sentry-fix-issue</div><div class="desc">指定 Sentry issue を root cause 修正 → 自動 PR。</div></div>
+      <div class="skill"><span class="cat">cron</span><div class="name">daily-recap</div><div class="desc">過去 24h の GitHub 活動を Discord に投稿。</div></div>
+      <div class="skill"><span class="cat">cmd</span><div class="name">sync-knowledge</div><div class="desc">外部 provider から現状 fetch → repo metadata 更新。</div></div>
+      <div class="skill"><span class="cat">cmd</span><div class="name">ci-fix-loop</div><div class="desc">CI 失敗を読んで修正 commit を回す自動 loop。</div></div>
+      <div class="skill"><span class="cat">cmd</span><div class="name">offload-to-worker</div><div class="desc">ローカル Claude セッションを worker に委譲。</div></div>
+      <div class="skill"><span class="cat">cmd</span><div class="name">code-review</div><div class="desc">diff レビュー、severity タグ、PR コメント貼付。</div></div>
+      <div class="skill"><span class="cat">cmd</span><div class="name">security-review</div><div class="desc">pending diff のセキュリティ観点 review。</div></div>
+      <div class="skill"><span class="cat">cmd</span><div class="name">verify</div><div class="desc">PR の動作を実アプリ起動して確認。</div></div>
+    </div>
+
+    <h3 style="font-family: var(--serif); font-weight: 300; font-size: 28px; margin: 0 0 16px; letter-spacing: -0.02em;">knowledge</h3>
+    <div class="skill-grid" style="margin-bottom: 56px;">
+      <div class="skill"><span class="cat">read</span><div class="name">esa-knowledge</div><div class="desc">社内 wiki を引くべきタイミングと検索構文。</div></div>
+      <div class="skill"><span class="cat">read</span><div class="name">backlog-knowledge</div><div class="desc">案件トラッカーから issue / wiki / PR 取得。</div></div>
+      <div class="skill"><span class="cat">build</span><div class="name">frourio-framework</div><div class="desc">Fastify + aspida + zod ベースの規約。</div></div>
+      <div class="skill"><span class="cat">build</span><div class="name">vercel-react-best-practices</div><div class="desc">React / Next.js の performance 指針。</div></div>
+      <div class="skill"><span class="cat">build</span><div class="name">web-design-guidelines</div><div class="desc">UI コードを web interface guidelines で監査。</div></div>
+      <div class="skill"><span class="cat">build</span><div class="name">frontend-design</div><div class="desc">distinctive な production-grade UI を作る。</div></div>
+      <div class="skill"><span class="cat">infra</span><div class="name">use-railway</div><div class="desc">Railway の project / service / deploy 操作。</div></div>
+      <div class="skill"><span class="cat">meta</span><div class="name">claude-api</div><div class="desc">Anthropic SDK / prompt caching の指針。</div></div>
+    </div>
+
+    <h3 style="font-family: var(--serif); font-weight: 300; font-size: 28px; margin: 0 0 16px; letter-spacing: -0.02em;">ads · campaign audit</h3>
+    <div class="skill-grid">
+      <div class="skill"><span class="cat">audit</span><div class="name">ads-audit</div><div class="desc">全 platform を subagent 並列で監査。</div></div>
+      <div class="skill"><span class="cat">plan</span><div class="name">ads-plan</div><div class="desc">業種別テンプレで媒体配分・予算設計。</div></div>
+      <div class="skill"><span class="cat">platform</span><div class="name">ads-google</div><div class="desc">Search / PMax / YouTube / Demand Gen 監査。</div></div>
+      <div class="skill"><span class="cat">platform</span><div class="name">ads-meta</div><div class="desc">Pixel / CAPI / 学習フェーズ・Advantage+ 評価。</div></div>
+      <div class="skill"><span class="cat">platform</span><div class="name">ads-linkedin</div><div class="desc">B2B 配信、Lead Gen Form、ABM 設計の評価。</div></div>
+      <div class="skill"><span class="cat">platform</span><div class="name">ads-tiktok</div><div class="desc">Spark / Smart+ / Shop、creative-first 評価。</div></div>
+      <div class="skill"><span class="cat">platform</span><div class="name">ads-microsoft</div><div class="desc">Bing import 検証、Copilot ads。</div></div>
+      <div class="skill"><span class="cat">creative</span><div class="name">ads-creative</div><div class="desc">format diversity / fatigue / spec compliance。</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!--  SECURITY                                                -->
+<!-- ════════════════════════════════════════════════════════ -->
+<section id="security">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="tag">§06 — security</span>
+      <div>
+        <h2>secret を <em>repo に置かない</em>。</h2>
+        <p class="lede">kernel は credential 管理を「git に乗せない」「scope は最小」「破壊操作は ask」の 3 原則で運用する。token 名や vault パスはここでは伏せ、運用方針だけ書く。</p>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-cell">
+        <div class="kicker">— 01</div>
+        <h4><span class="marker"></span>1Password vault が source of truth</h4>
+        <p>ローカル実行時は <code>op run</code> 経由で env を注入し、<code>.env</code> 平文ファイルを作らない。</p>
+        <p>repo に置くのは <code>.env.1password</code> (vault item へのリファレンスのみ) で、実値は git に乗らない。</p>
+      </div>
+      <div class="sec-cell">
+        <div class="kicker">— 02</div>
+        <h4><span class="marker"></span>GitHub Actions は org secret</h4>
+        <p>workflow が使う token は GitHub Actions の org / repo secret に置き、code には文字列を埋め込まない。</p>
+        <p>workflow からは <code>secrets.*</code> でしか参照されないため、log にも echo されない。</p>
+      </div>
+      <div class="sec-cell">
+        <div class="kicker">— 03</div>
+        <h4><span class="marker"></span>read scope を既定</h4>
+        <p>esa / Backlog / Sentry など、read で済む token は read scope のみで発行。書き込みが要る workflow が出てから別 token を分離発行する。</p>
+      </div>
+      <div class="sec-cell">
+        <div class="kicker">— 04</div>
+        <h4><span class="marker"></span>AWS profile は inline 限定</h4>
+        <p>シェル全体に <code>AWS_PROFILE</code> を export せず、コマンドごとに inline 指定。本番 profile での破壊操作は permission を <code>ask</code> に倒し、claude harness 側で都度確認する。</p>
+      </div>
+      <div class="sec-cell">
+        <div class="kicker">— 05</div>
+        <h4><span class="marker"></span>kernel-bot は repo 単位で許可</h4>
+        <p>App は target repo に install されている範囲でしか書けない。install されていない repo へのアクセスは 404 で弾かれる。</p>
+      </div>
+      <div class="sec-cell">
+        <div class="kicker">— 06</div>
+        <h4><span class="marker"></span>Webhook は署名検証</h4>
+        <p>外部 webhook (Messenger / GitHub) は受信時に署名検証してから処理。検証失敗は即棄却。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!--  FOOTER                                                  -->
+<!-- ════════════════════════════════════════════════════════ -->
+<footer>
+  <div class="wrap foot">
+    <div>
+      <h5>operations,<br/><em>at rest</em>.</h5>
+      <p class="legend" style="max-width: 38ch;">kernel は InterfaceX が自社業務のために運用している実プロダクション基盤。社外への導入相談は問い合わせ窓口へ。</p>
+    </div>
+    <div>
+      <div class="colophon" style="margin-bottom: 10px;">— colophon</div>
+      <p class="legend">Set in Fraunces (display) &amp; JetBrains&nbsp;Mono (text). Hand-built; no frameworks.</p>
+    </div>
+    <div>
+      <div class="colophon" style="margin-bottom: 10px;">— legal</div>
+      <p class="legend">© InterfaceX, Inc. &nbsp;·&nbsp; All trademarks belong to their owners.</p>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
